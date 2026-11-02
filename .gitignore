@@ -20,3 +20,10 @@ build/
 .zcode/
 _build/node_modules/
 _tmp_docs/
+
+# 本地构建/调试产物（截图、日志、备份、npm 临时文件）
+_build/*.log
+_build/*.png
+_build/*.bak
+_build/package.json
+_build/package-lock.json
