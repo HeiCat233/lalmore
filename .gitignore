@@ -34,3 +34,13 @@ _build/*.xml
 _build/*.txt
 _build/*.err
 
+# 答辩产物、说明文档与逐字稿均保留在本地，不提交到 GitHub
+deliverables/*
+!deliverables/README.md
+docs/*.md
+!docs/README.md
+docs/issues/*.md
+!docs/issues/README.md
+*.ppt
+*.pptx
+_build/
