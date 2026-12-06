@@ -168,3 +168,77 @@ users（本地账号）                toilets（POI 缓存）
 | 首页为什么先有数据后定位？ | 冷启动先读 Room 缓存秒出列表，定位+POI 回来后覆盖刷新（缓存优先策略） | `HomeFragment.kt` |
 | 密码怎么存的？ | 每用户随机盐 + SHA-256(salt+password)，登录时重算比对 | `PasswordUtil.kt` |
 | 导航怎么实现的？ | 隐式 Intent 匹配 `amapuri://` scheme，ActivityNotFoundException 时回退 uri.amap.com 网页版 | `ToiletDetailActivity.navigateOnFoot()` |
+
+---
+
+## 六、v4 数据层与期末新增能力（2026-12 更新）
+
+> 本节对应期末答辩版本：Room 由 v3 升至 **v4**，新增收藏、点赞两张关系表；界面新增筛选/排序/搜索历史/深色模式/我的收藏/我的评价；演示链路补齐一键脚本。
+
+### 6.1 Room v4 表结构
+
+```
+users（本地账号）
+├─ id            PK 自增
+├─ username      唯一索引
+├─ passwordHash  SHA-256(salt+password)
+├─ salt          16 字节随机盐（hex）
+├─ nickname
+└─ createdAt
+
+toilets（POI 缓存）
+├─ id            PK ← 高德 POI uid
+├─ name / address
+├─ lat / lng
+└─ createdAt
+
+reviews（评价 + 三项指标）
+├─ id            PK 自增
+├─ toiletId      → toilets.id
+├─ userId        → users.id（可空，兼容旧数据）
+├─ userName / rating / content / createdAt
+├─ tags          逗号分隔标签
+└─ paperStatus / sinkType / cleaned
+
+favorites（v4 新增，收藏关系）
+├─ userId        ┐ 复合主键 (userId, toiletId)
+├─ toiletId      ┘
+└─ createdAt
+
+review_likes（v4 新增，点赞关系）
+├─ reviewId      ┐ 复合主键 (reviewId, userId)
+├─ userId        ┘
+└─ createdAt
+```
+
+- 复合主键天然保证「同一用户对同一厕所只能收藏一次」「同一用户对同一条评价只能点赞一次」，无需应用层去重。
+- 版本策略：v3 → v4 使用 `fallbackToDestructiveMigration()`（开发/演示期），演示前点「生成演示数据」即可重建完整数据；上线前应补正式 `Migration`（报告展望）。
+- 聚合查询：`ToiletDao.getAllWithStats()` 用一条 LEFT JOIN 同时取均分与评价数；`ReviewDao.getByToiletIdHot()` 按点赞数排序；`ReviewLikeDao.allCounts()` 批量取每条评价的点赞数，避免 N+1。
+
+### 6.2 深色模式
+
+| 项 | 实现 |
+|---|---|
+| 三档入口 | 我的页「深色模式」行 → AlertDialog 单选：跟随系统 / 浅色 / 深色 |
+| 持久化 | `SessionManager.saveThemeMode()` 存 SharedPreferences |
+| 应用时机 | `ToiletApp.onCreate()` 最先调用 `AppCompatDelegate.setDefaultNightMode()`，早于任何界面创建 |
+| 语义色 | `res/values/colors.xml` 定义 `surface`、`skeleton`、`text_dark`、`text_gray`；`res/values-night/colors.xml` 覆盖为深色值（`#121212` / `#1E1E1E` / `#2A2A2A` / `#E6E6E6`） |
+| 修复点 | 卡片背景由硬编码 `white` 改为 `@color/surface`；`item_review.xml` 的 `#1B1B1B` 改为 `@color/text_dark` |
+
+### 6.3 演示保障脚本
+
+| 脚本 | 用途 | 关键步骤 |
+|---|---|---|
+| `scripts/start-demo.ps1` | 课堂演示一键冷启动（约 60 秒） | 杀残留 → 冷启动 AVD → 轮询 `sys.boot_completed` → `install -r` → 授权定位 → `geo fix 102.853628 24.823550` → `am start` → 截图 |
+| `scripts/reset-demo.ps1` | 翻车后 30 秒复位 | 清 App 数据 → 重装 → 重新定位 → 拉起 |
+| `docs/demo-checklist.md` | 课前 10 分钟检查 | 关代理、确认 `amap.com` 直连、APK 预装、断网兜底说明 |
+
+### 6.4 模拟器稳定性修复记录
+
+| 现象 | 根因 | 处理 |
+|---|---|---|
+| 快照只有空壳、加载后 adb 掉线 | `firstboot.bootFromLocalSnapshot=yes` + `RAM not mapped as shared` | `config.ini` 改为 `bootFromLocalSnapshot=no`、`saveToLocalSnapshot=no` |
+| 地图/界面渲染异常 | `-gpu host` 在无显卡直通的模拟器上失败 | 统一 `hw.gpu.mode=swiftshader_indirect` |
+| 损坏快照反复拖慢启动 | `snapshots/default_boot` 为 2.68GB 残缺文件 | 重命名为 `default_boot.corrupt` 保留回滚，不再加载 |
+| 顶部按钮点不到 | `targetSdk 35` 强制 edge-to-edge | 主题增加 `windowOptOutEdgeToEdgeEnforcement=true` |
+| 地图空白、POI 限额 | 模拟器网络出口境外，高德定位返回柏林坐标 | `isInChina()` 拦截境外坐标，降级系统定位/演示坐标 |

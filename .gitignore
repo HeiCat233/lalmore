@@ -27,3 +27,10 @@ _build/*.png
 _build/*.bak
 _build/package.json
 _build/package-lock.json
+
+# 答辩演示产物（截图/UI dump/快照清单，不入库）
+_build/screenshots/
+_build/*.xml
+_build/*.txt
+_build/*.err
+

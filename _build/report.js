@@ -254,6 +254,42 @@ bodySec.push(...codeBlock([
   "}",
 ]));
 
+bodySec.push(h2("4.7  收藏与点赞"));
+bodySec.push(body("收藏与点赞是期末版本新增的两类用户行为数据。它们都不是内存里的临时状态，而是落入 Room 的两张关系表：favorites 以 (userId, toiletId) 为复合主键，review_likes 以 (reviewId, userId) 为复合主键。复合主键在数据库层面天然保证「同一用户对同一厕所只能收藏一次」「同一用户对同一条评价只能点赞一次」，应用层无需再做去重判断。"));
+bodySec.push(body("详情页的收藏按钮在点击时先校验登录态：未登录跳转登录页，登录后写入或删除收藏记录并刷新按钮文案；「我的收藏」页面通过 FavoriteDao 的 JOIN 查询直接取回厕所卡片所需的名称、地址、经纬度，再在界面层用 Haversine 计算距离，因此收藏列表与首页共用同一套展示模型。点赞按钮则维护一个「当前用户已赞评价 id 集合」，渲染时据此决定图标是实心还是描边，点击时插入或删除关系记录，并即时更新计数。"));
+bodySec.push(...codeBlock([
+  "// FavoriteDao.kt（节选）",
+  "@Query(\"SELECT t.* FROM toilets t INNER JOIN favorites f ON f.toiletId = t.id \" +",
+  "       \"WHERE f.userId = :userId ORDER BY f.createdAt DESC\")",
+  "suspend fun listByUser(userId: Long): List<ToiletEntity>",
+  "",
+  "// ReviewLikeDao.kt（节选）",
+  "@Query(\"SELECT reviewId FROM review_likes WHERE userId = :userId\")",
+  "suspend fun likedReviewIds(userId: Long): List<Long>",
+]));
+bodySec.push(body("「我的」页顶部新增三格统计卡，分别展示评价数、收藏数、获赞数。三者对应三条聚合查询：按 userId 统计 reviews、按 userId 统计 favorites、按评价作者汇总 review_likes。由于查询走 Room 的挂起函数，页面在返回前台时自动刷新，收藏或点赞后的变化无需手动下拉。"));
+bodySec.push(h2("4.8  深色模式"));
+bodySec.push(body("深色模式采用「语义色 + 资源限定符」方案，而不是在每个页面写条件判断。res/values/colors.xml 定义 surface（卡片底色）、skeleton（骨架屏占位）、text_dark（主文字）、text_gray（次要文字）等语义色；res/values-night/colors.xml 覆盖为深色值。系统切换到夜间主题时，Android 资源系统自动选用 values-night 下的颜色，布局文件与业务代码均无需改动。"));
+bodySec.push(body("用户可在「我的」页选择跟随系统、浅色、深色三档，选择结果写入 SharedPreferences。ToiletApp.onCreate() 在任何界面创建之前调用 AppCompatDelegate.setDefaultNightMode() 应用该设置，因此冷启动即可呈现正确主题。改造过程中还修正了两处硬编码颜色：卡片背景由 white 改为 @color/surface，评价项文字色由 #1B1B1B 改为 @color/text_dark，否则深色下会出现白块或文字被染黑。"));
+bodySec.push(...codeBlock([
+  "// ToiletApp.onCreate()（节选）",
+  "AppCompatDelegate.setDefaultNightMode(SessionManager(this).getThemeMode())",
+  "",
+  "// MineFragment.showThemeDialog()（节选）",
+  "val modes = arrayOf(\"跟随系统\", \"浅色\", \"深色\")",
+  "AlertDialog.Builder(requireContext())",
+  "    .setTitle(\"深色模式\")",
+  "    .setSingleChoiceItems(modes, current) { dialog, which ->",
+  "        session.saveThemeMode(which)",
+  "        AppCompatDelegate.setDefaultNightMode(which)",
+  "        dialog.dismiss()",
+  "    }.show()",
+]));
+bodySec.push(h2("4.9  演示保障与稳定性"));
+bodySec.push(body("课程答辩的演示环境具有不确定性：模拟器可能起不来、教室网络可能访问不了高德服务。项目为此补了三层保障。第一层是脚本：scripts/start-demo.ps1 负责杀残留进程、冷启动 AVD、轮询 sys.boot_completed、覆盖安装 APK、授予定位权限、注入昆明坐标、拉起应用并截图，全程约 60 秒；scripts/reset-demo.ps1 负责清数据、重装、重新定位，用于演示翻车后的 30 秒复位。"));
+bodySec.push(body("第二层是应用内兜底：POI 检索失败时从 Room 缓存出列表，地图 POI 失败时降级缓存 Marker；定位链路做三级降级（高德定位 → 系统 LocationManager → 演示坐标），并对境外坐标做范围拦截，避免模拟器网络出口在境外时高德返回柏林坐标、触发海外每日查询限额。"));
+bodySec.push(body("第三层是模拟器参数修复：关闭本地快照加载与保存，避免残缺快照导致 adb 掉线；GPU 统一使用 swiftshader_indirect，规避无显卡直通环境的渲染失败；主题关闭 Android 15 强制 edge-to-edge，修复详情页顶部返回/分享按钮被状态栏拦截的问题。上述修复均记录在 docs/tech-stack.md 与 docs/test-records.md 中。"));
+
 // 第5章 测试
 bodySec.push(h1("第5章  系统测试"));
 bodySec.push(body("测试在 realme RMX2202 真机（Android 13）上完成，覆盖功能、边界与异常三类场景。核心用例与结果如表 5.1 所示，全部通过。"));
@@ -271,6 +307,11 @@ bodySec.push(tbl(
     ["T08", "榜单变化", "发布高星评价后查看好评榜", "目标厕所名次上升，前三名徽章正确", "通过"],
     ["T09", "导航回退", "未安装高德地图时点击导航", "回退网页版导航并正确打开", "通过"],
     ["T10", "演示数据", "我的页点击生成演示数据", "旧评价清空，20 间厕所生成随机评价与指标", "通过"],
+    ["T11", "收藏联动", "详情页收藏后返回我的页", "收藏数 +1，我的收藏列表出现该厕所", "通过"],
+    ["T12", "点赞与排序", "点赞一条评价后切换最热", "计数 +1，最热排序随点赞数变化", "通过"],
+    ["T13", "搜索历史", "搜索后打开历史弹窗并清空", "记录出现、可回填、清空后为空", "通过"],
+    ["T14", "深色模式", "三档切换后遍历六个页面", "主题立即生效，无白块与文字不可读", "通过"],
+    ["T15", "境外定位拦截", "模拟器高德定位返回境外坐标", "自动降级系统定位，POI 搜索正常", "通过"],
   ]
 ));
 
