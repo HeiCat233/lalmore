@@ -56,5 +56,13 @@
         <activity
             android:name=".ui.LoginActivity"
             android:exported="false" />
+
+        <activity
+            android:name=".ui.FavoriteListActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".ui.MyReviewsActivity"
+            android:exported="false" />
     </application>
 </manifest>
