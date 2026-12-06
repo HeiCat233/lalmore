@@ -3,14 +3,15 @@ package com.lalmore.toiletfinder.ui
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
 import android.util.Log
+import android.view.View
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
-import com.amap.api.location.AMapLocationClient
 import com.amap.api.maps.AMap
 import com.amap.api.maps.CameraUpdateFactory
 import com.amap.api.maps.model.BitmapDescriptorFactory
@@ -30,6 +31,7 @@ import com.lalmore.toiletfinder.databinding.ActivityMapBinding
 import com.lalmore.toiletfinder.model.ToiletItem
 import com.lalmore.toiletfinder.util.DistanceUtil
 import com.lalmore.toiletfinder.util.SessionManager
+import com.lalmore.toiletfinder.util.ToiletRepository
 import kotlinx.coroutines.launch
 
 /**
@@ -40,13 +42,13 @@ class MapActivity : AppCompatActivity(), PoiSearch.OnPoiSearchListener {
 
     private lateinit var binding: ActivityMapBinding
     private lateinit var amap: AMap
-    private lateinit var locationClient: AMapLocationClient
     private lateinit var session: SessionManager
 
     private var userLat: Double = 0.0
     private var userLng: Double = 0.0
     private var latestItems: List<ToiletItem> = emptyList()
     private val markerIndex = mutableMapOf<String, Marker>()
+    private var selectedItem: ToiletItem? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -57,6 +59,17 @@ class MapActivity : AppCompatActivity(), PoiSearch.OnPoiSearchListener {
         binding.mapView.onCreate(savedInstanceState)
         amap = binding.mapView.map
         binding.btnBack.setOnClickListener { finish() }
+        binding.fabMyLocation.setOnClickListener {
+            if (userLat != 0.0) {
+                amap.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(userLat, userLng), 16f))
+            }
+        }
+        binding.btnMarkerDetail.setOnClickListener {
+            selectedItem?.let { openDetail(it) }
+        }
+        binding.btnMarkerNavigate.setOnClickListener {
+            selectedItem?.let { navigateOnFoot(it) }
+        }
 
         requestLocationPermissionThenEnableBlueDot()
     }
@@ -102,20 +115,27 @@ class MapActivity : AppCompatActivity(), PoiSearch.OnPoiSearchListener {
         amap.myLocationStyle = style
         amap.isMyLocationEnabled = true
 
-        locationClient = AMapLocationClient(applicationContext)
-        locationClient.setLocationListener { location ->
-            if (location.errorCode == 0 && userLat == 0.0) {  // 只处理首次定位，避免重复搜索
-                userLat = location.latitude
-                userLng = location.longitude
-                Log.i(TAG, "定位成功: lat=$userLat, lng=$userLng")
-                locationClient.stopLocation()
-                amap.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(userLat, userLng), 15f))
-                searchNearbyToilets()
-            } else if (location.errorCode != 0) {
-                Log.e(TAG, "定位失败: code=${location.errorCode}")
-            }
+        // 初始视野：先用首页缓存坐标（昆明）落图，避免定位未完成时地图停在默认位置
+        val cachedLat = session.getLastLat()
+        val cachedLng = session.getLastLng()
+        if (cachedLat != 0.0 && cachedLng != 0.0) {
+            userLat = cachedLat
+            userLng = cachedLng
+            amap.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(cachedLat, cachedLng), 15f))
+            searchNearbyToilets()
         }
-        locationClient.startLocation()
+
+        // 复用 Repository 的三级降级定位：高德 → 系统 → 演示坐标，
+        // 并拦截模拟器/海外网络的境外 IP 定位，避免 POI 检索被海外限额拦截。
+        ToiletRepository.locate(this) { lat, lng, _, _ ->
+            if (isFinishing || isDestroyed) return@locate
+            userLat = lat
+            userLng = lng
+            session.saveLocation(lat, lng, session.getCity(), session.getDistrict())
+            Log.i(TAG, "定位成功: lat=$lat, lng=$lng")
+            amap.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(lat, lng), 15f))
+            searchNearbyToilets()
+        }
     }
 
     private fun searchNearbyToilets() {
@@ -130,8 +150,17 @@ class MapActivity : AppCompatActivity(), PoiSearch.OnPoiSearchListener {
 
     override fun onPoiSearched(result: PoiResult?, code: Int) {
         if (code != 1000 || result == null) {
-            Log.e(TAG, "POI 搜索失败: code=$code")
-            Toast.makeText(this, R.string.search_failed, Toast.LENGTH_SHORT).show()
+            Log.e(TAG, "POI 搜索失败: code=$code，降级本地缓存")
+            // 网络异常 / 海外限额时退回 Room 缓存，保证课堂演示地图上始终有 Marker
+            lifecycleScope.launch {
+                val cached = ToiletRepository.loadFromCache(this@MapActivity, userLat, userLng)
+                if (cached.isNotEmpty()) {
+                    renderMarkers(cached)
+                    cacheAndShow(cached)
+                } else {
+                    Toast.makeText(this@MapActivity, R.string.search_failed, Toast.LENGTH_SHORT).show()
+                }
+            }
             return
         }
         val pois = result.pois.orEmpty().filter { it.latLonPoint != null }
@@ -169,9 +198,49 @@ class MapActivity : AppCompatActivity(), PoiSearch.OnPoiSearchListener {
         }
         amap.setOnMarkerClickListener { marker ->
             markerIndex.entries.firstOrNull { it.value.id == marker.id }?.let { (uid, _) ->
-                latestItems.firstOrNull { it.id == uid }?.let { openDetail(it) }
+                latestItems.firstOrNull { it.id == uid }?.let { showMarkerCard(it) }
             }
             true
+        }
+        amap.setOnMapClickListener { hideMarkerCard() }
+    }
+
+    /** Marker 点击：显示底部卡片（不直接跳详情，给用户一个中间确认层） */
+    private fun showMarkerCard(item: ToiletItem) {
+        selectedItem = item
+        binding.cardMarker.visibility = View.VISIBLE
+        binding.tvMarkerName.text = item.name
+        binding.tvMarkerAddress.text = item.address.ifEmpty { getString(R.string.address_unknown) }
+        binding.tvMarkerDistance.text = formatDistance(item.distanceM)
+    }
+
+    private fun hideMarkerCard() {
+        selectedItem = null
+        binding.cardMarker.visibility = View.GONE
+    }
+
+    private fun formatDistance(m: Int): String =
+        if (m >= 1000) String.format("%.1fkm", m / 1000.0) else "${m}m"
+
+    /** 卡片上的步行导航：优先唤起高德 App，未安装则回退网页版 */
+    private fun navigateOnFoot(item: ToiletItem) {
+        val name = Uri.encode(item.name.ifEmpty { getString(R.string.default_destination) })
+        val amapUri = Uri.parse(
+            "amapuri://route/plan/?dlat=${item.lat}&dlon=${item.lng}&dname=$name&dev=0&t=2"
+        )
+        val intent = Intent(Intent.ACTION_VIEW, amapUri).apply { setPackage("com.autonavi.minimap") }
+        try {
+            startActivity(intent)
+        } catch (e: Exception) {
+            Log.w(TAG, "未检测到高德地图App，回退网页版导航", e)
+            val webUri = Uri.parse(
+                "https://uri.amap.com/navigation?to=${item.lng},${item.lat},$name&mode=walk&src=lalmore"
+            )
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, webUri))
+            } catch (e2: Exception) {
+                Toast.makeText(this, R.string.no_browser, Toast.LENGTH_SHORT).show()
+            }
         }
     }
 
@@ -216,7 +285,6 @@ class MapActivity : AppCompatActivity(), PoiSearch.OnPoiSearchListener {
     }
 
     override fun onDestroy() {
-        if (::locationClient.isInitialized) locationClient.onDestroy()
         binding.mapView.onDestroy()
         super.onDestroy()
     }

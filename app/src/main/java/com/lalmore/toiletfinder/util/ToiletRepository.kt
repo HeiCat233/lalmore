@@ -36,6 +36,15 @@ object ToiletRepository {
     private const val DEMO_DISTRICT = "呈贡区"
 
     /**
+     * 中国经纬度范围粗判。
+     * 模拟器 / 海外网络环境下，高德定位的 IP 定位可能返回境外坐标（实测柏林），
+     * 这类坐标会让后续 POI 检索走高德海外服务并触发「每日查询限额」，
+     * 表现为地图空白、列表无数据。命中境外坐标时直接降级到系统定位 / 演示坐标。
+     */
+    fun isInChina(lat: Double, lng: Double): Boolean =
+        lng in 73.0..135.5 && lat in 3.0..54.0
+
+    /**
      * 单次定位：回调经纬度与城市/区名（高德回调已在主线程）。
      * 注意：纯 GPS 定位成功时 AMapLocation.city 可能为空，
      * 此时用逆地理编码（经纬度→行政区）兜底补齐城市名。
@@ -58,6 +67,11 @@ object ToiletRepository {
                 val lat = location.latitude
                 val lng = location.longitude
                 Log.i(TAG, "定位成功: lat=$lat, lng=$lng, city=${location.city}, district=${location.district}")
+                if (!isInChina(lat, lng)) {
+                    Log.w(TAG, "高德定位返回境外坐标($lat,$lng)，改用系统定位兜底")
+                    fallbackToSystemLocation(context, ::deliver)
+                    return@setLocationListener
+                }
                 val city = location.city.orEmpty()
                 val district = location.district.orEmpty()
                 if (city.isNotEmpty()) {
@@ -108,6 +122,11 @@ object ToiletRepository {
         }
         if (loc == null) {
             Log.w(TAG, "系统定位无缓存，使用演示默认坐标（昆明）")
+            onResult(DEMO_LAT, DEMO_LNG, DEMO_CITY, DEMO_DISTRICT)
+            return
+        }
+        if (!isInChina(loc.latitude, loc.longitude)) {
+            Log.w(TAG, "系统定位也在境外(${loc.latitude},${loc.longitude})，使用演示默认坐标（昆明）")
             onResult(DEMO_LAT, DEMO_LNG, DEMO_CITY, DEMO_DISTRICT)
             return
         }
