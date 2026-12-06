@@ -2,7 +2,9 @@ package com.lalmore.toiletfinder.util
 
 import android.content.Context
 import com.lalmore.toiletfinder.ToiletApp
+import com.lalmore.toiletfinder.data.FavoriteEntity
 import com.lalmore.toiletfinder.data.ReviewEntity
+import com.lalmore.toiletfinder.data.ReviewLikeEntity
 import com.lalmore.toiletfinder.data.UserEntity
 import kotlin.random.Random
 
@@ -71,6 +73,8 @@ object DemoDataGenerator {
 
         // 2. 清空旧评价
         db.reviewDao().deleteAll()
+        db.reviewLikeDao().deleteAll()
+        db.favoriteDao().deleteAll()
 
         // 3. 为每间厕所生成 2~5 条带指标的评价
         val random = Random(System.currentTimeMillis())
@@ -99,7 +103,34 @@ object DemoDataGenerator {
                 )
             }
         }
-        db.reviewDao().insertAll(reviews)
-        return "已为 ${toilets.size} 间厕所生成 ${reviews.size} 条评价（含指标）"
+        // 逐条插入拿到自增 id，点赞关系才有 reviewId 可挂
+        val insertedIds = reviews.map { db.reviewDao().insertAndGetId(it) }
+
+        // 4. 收藏：demo01 收藏前 4 间厕所（时间错开，列表有先后）
+        val favoriteUser = demoUsers.firstOrNull()
+        var favoriteCount = 0
+        if (favoriteUser != null) {
+            toilets.take(4).forEachIndexed { index, toilet ->
+                db.favoriteDao().insert(
+                    FavoriteEntity(favoriteUser.id, toilet.id, now - index * 3600_000L)
+                )
+                favoriteCount++
+            }
+        }
+
+        // 5. 点赞：约 40% 的评价被 1~3 个测试账号点赞
+        var likeCount = 0
+        insertedIds.forEach { reviewId ->
+            if (random.nextInt(100) < 40) {
+                demoUsers.shuffled(random).take(1 + random.nextInt(3)).forEach { user ->
+                    db.reviewLikeDao().insert(
+                        ReviewLikeEntity(reviewId, user.id, now - random.nextLong(7 * dayMillis))
+                    )
+                    likeCount++
+                }
+            }
+        }
+
+        return "已生成 ${reviews.size} 条评价、$favoriteCount 条收藏、$likeCount 个点赞"
     }
 }
