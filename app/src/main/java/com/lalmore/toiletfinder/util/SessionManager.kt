@@ -57,6 +57,15 @@ class SessionManager(context: Context) {
     fun getSearchHistory(): List<String> =
         sp.getString(KEY_HISTORY, "")?.split("\u0001")?.filter { it.isNotBlank() } ?: emptyList()
 
+    fun clearSearchHistory() = sp.edit().remove(KEY_HISTORY).apply()
+
+    // ---------- 深色模式（AppCompatDelegate.MODE_NIGHT_* 原值存储） ----------
+
+    fun saveThemeMode(mode: Int) = sp.edit().putInt(KEY_THEME_MODE, mode).apply()
+
+    fun getThemeMode(): Int =
+        sp.getInt(KEY_THEME_MODE, androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
+
     private companion object {
         const val KEY_USER_ID = "user_id"
         const val KEY_USERNAME = "username"
@@ -66,5 +75,6 @@ class SessionManager(context: Context) {
         const val KEY_CITY = "city"
         const val KEY_DISTRICT = "district"
         const val KEY_HISTORY = "search_history"
+        const val KEY_THEME_MODE = "theme_mode"
     }
 }

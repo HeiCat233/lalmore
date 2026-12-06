@@ -19,7 +19,11 @@
     <string name="kong_history">搜索历史</string>
     <string name="history_title">搜索历史</string>
     <string name="history_empty">暂无搜索历史</string>
+    <string name="clear_history">清空历史</string>
+    <string name="history_cleared">搜索历史已清空</string>
     <string name="nearby_toilets_title">附近厕所 · 按距离由近到远</string>
+    <string name="nearby_toilets_title_rating">附近厕所 · 评分优先</string>
+    <string name="nearby_toilets_title_hot">附近厕所 · 评价最多</string>
     <string name="distance_label">距离</string>
     <string name="address_unknown">位置信息待完善</string>
     <string name="score_none">暂无</string>
@@ -108,4 +112,47 @@
     <string name="logout">退出登录</string>
     <string name="logout_confirm_title">退出登录</string>
     <string name="logout_confirm_msg">确定要退出当前账号吗？</string>
+
+    <!-- 收藏 / 点赞 / 分享 -->
+    <string name="favorite">收藏</string>
+    <string name="favorited">已收藏</string>
+    <string name="favorite_added">已加入收藏</string>
+    <string name="favorite_removed">已取消收藏</string>
+    <string name="my_favorites">我的收藏</string>
+    <string name="favorite_empty">还没有收藏，去详情页点个星标吧</string>
+    <string name="share">分享</string>
+    <string name="share_text">推荐一个厕所：%1$s\n地址：%2$s\n——来自「附近厕所」App</string>
+    <string name="share_chooser">分享这间厕所</string>
+    <string name="address_copied">地址已复制</string>
+    <string name="like">点赞</string>
+    <string name="sort_latest">最新</string>
+    <string name="sort_hot">最热</string>
+    <string name="delete_review">删除评价</string>
+    <string name="delete_review_confirm">确定删除这条评价吗？删除后无法恢复。</string>
+    <string name="review_deleted">评价已删除</string>
+    <string name="my_reviews_empty">还没有发布过评价</string>
+
+    <!-- 首页筛选与排序 -->
+    <string name="filter_all">全部</string>
+    <string name="filter_four_star">4 星以上</string>
+    <string name="sort_by_distance">距离最近</string>
+    <string name="sort_by_rating">评分最高</string>
+    <string name="sort_by_reviews">评价最多</string>
+    <string name="sort_title">排序方式</string>
+    <string name="home_empty_filter">没有符合条件的厕所</string>
+
+    <!-- 深色模式 -->
+    <string name="dark_mode">深色模式</string>
+    <string name="dark_mode_follow">跟随系统</string>
+    <string name="dark_mode_light">浅色</string>
+    <string name="dark_mode_dark">深色</string>
+
+    <!-- 地图 -->
+    <string name="back_to_my_location">回到我的位置</string>
+    <string name="view_detail">查看详情</string>
+
+    <!-- 我的页统计 -->
+    <string name="my_stats_reviews">评价</string>
+    <string name="my_stats_favorites">收藏</string>
+    <string name="my_stats_likes">获赞</string>
 </resources>
