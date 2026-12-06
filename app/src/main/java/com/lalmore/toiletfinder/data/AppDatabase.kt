@@ -6,12 +6,19 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 
 /**
- * Room 数据库入口（v3：reviews 增加 paperStatus/sinkType/cleaned 三列厕所指标）。
+ * Room 数据库入口（v4：新增 favorites 收藏表与 review_likes 点赞表）。
  * Room = 官方 SQLite ORM：编译期校验 SQL、把「实体类 ↔ 表」自动映射。
+ * 课程项目不做正式迁移：版本变化时重建表，演示前点「生成演示数据」恢复。
  */
 @Database(
-    entities = [ToiletEntity::class, ReviewEntity::class, UserEntity::class],
-    version = 3,
+    entities = [
+        ToiletEntity::class,
+        ReviewEntity::class,
+        UserEntity::class,
+        FavoriteEntity::class,
+        ReviewLikeEntity::class
+    ],
+    version = 4,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -19,6 +26,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun toiletDao(): ToiletDao
     abstract fun reviewDao(): ReviewDao
     abstract fun userDao(): UserDao
+    abstract fun favoriteDao(): FavoriteDao
+    abstract fun reviewLikeDao(): ReviewLikeDao
 
     companion object {
         @Volatile
