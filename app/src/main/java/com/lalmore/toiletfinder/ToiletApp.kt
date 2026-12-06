@@ -2,10 +2,12 @@ package com.lalmore.toiletfinder
 
 import android.app.Application
 import android.util.Log
+import androidx.appcompat.app.AppCompatDelegate
 import com.amap.api.location.AMapLocationClient
 import com.amap.api.maps.MapsInitializer
 import com.amap.api.services.core.ServiceSettings
 import com.lalmore.toiletfinder.data.AppDatabase
+import com.lalmore.toiletfinder.util.SessionManager
 
 /**
  * 全局 Application：进程启动时最先执行，适合放 SDK 初始化逻辑。
@@ -22,6 +24,9 @@ class ToiletApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+
+        // 深色模式：按上次选择应用（跟随系统 / 浅色 / 深色），必须在建界面之前设置
+        AppCompatDelegate.setDefaultNightMode(SessionManager(this).getThemeMode())
 
         // 3D 地图 SDK 隐私合规
         MapsInitializer.updatePrivacyShow(this, true, true)

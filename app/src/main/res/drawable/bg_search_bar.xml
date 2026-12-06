@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 搜索框白色圆角底 -->
+<!-- 搜索框圆角底：浅色白 / 深色 #1E1E1E，由 @color/surface 自动切换 -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <solid android:color="@color/white" />
+    <solid android:color="@color/surface" />
     <corners android:radius="20dp" />
 </shape>

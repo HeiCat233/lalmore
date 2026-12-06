@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 深色模式配色：只覆盖与明暗相关的语义色，品牌蓝绿保持不变 -->
+<resources>
+    <!-- 页面底色与卡片表面 -->
+    <color name="bg_gray">#121212</color>
+    <color name="surface">#1E1E1E</color>
+    <color name="skeleton">#2A2A2A</color>
+
+    <!-- 文字 -->
+    <color name="text_dark">#E6E6E6</color>
+    <color name="text_gray">#9E9E9E</color>
+
+    <!-- 品牌浅色底（原 E0F5F5）在深色下压暗，避免刺眼 -->
+    <color name="brand_light">#123C3C</color>
+</resources>

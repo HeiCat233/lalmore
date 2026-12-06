@@ -1,9 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <!-- Material 3 主题：去掉 ActionBar，全局浅灰底衬托白色卡片（点评式信息流） -->
     <style name="Theme.NearbyToilet" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="android:windowBackground">@color/bg_gray</item>
         <item name="colorPrimary">@color/brand_primary</item>
         <item name="android:statusBarColor">@color/brand_primary</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <!-- Android 15(targetSdk 35) 默认强制 edge-to-edge，会把页面内容顶到状态栏下，
+             导致详情页/地图页顶部返回、分享按钮的触摸区域被状态栏吃掉。
+             这里关闭该强制行为，保证课堂演示时所有顶部按钮可点。 -->
+        <item name="android:windowOptOutEdgeToEdgeEnforcement" tools:targetApi="35">true</item>
     </style>
 </resources>
